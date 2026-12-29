@@ -1,0 +1,31 @@
+#!/bin/busybox sh
+# UFS, SCSI and ext4 are built into the pinned kernel. No pmOS partition
+# resizer, network gadget, device hooks or fallback to a different root.
+export PATH=/usr/bin
+bb=/bin/busybox
+fail() {
+    echo "Armada: $*" >/dev/kmsg
+    while :; do "$bb" sleep 60; done
+}
+"$bb" mount -t devtmpfs devtmpfs /dev || fail devtmpfs
+"$bb" mount -t proc proc /proc || fail proc
+"$bb" mount -t sysfs sysfs /sys || fail sysfs
+uuid=
+for arg in $("$bb" cat /proc/cmdline); do
+    case "$arg" in root=UUID=*) uuid=${arg#root=UUID=} ;; esac
+done
+[ -n "$uuid" ] || fail "missing root UUID"
+count=0
+while [ "$count" -lt 90 ]; do
+    for part in /dev/sd*[0-9]; do
+        [ -b "$part" ] || continue
+        [ "$(blkid -p -s UUID -o value "$part" 2>/dev/null)" = "$uuid" ] || continue
+        "$bb" mount -t ext4 -o ro "$part" /sysroot || fail "cannot mount $part"
+        [ -x /sysroot/usr/lib/systemd/systemd ] || fail "missing systemd"
+        [ "$("$bb" cat /sysroot/etc/armada-root-uuid)" = "$uuid" ] || fail "wrong Armada root"
+        exec switch_root /sysroot /usr/lib/systemd/systemd
+    done
+    "$bb" sleep 1
+    count=$((count + 1))
+done
+fail "root UUID=$uuid not found"

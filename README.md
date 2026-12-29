@@ -18,102 +18,35 @@
 > 可能导致设备变砖、分区损坏或数据丢失,**请先备份数据**。移植者只在魅族 20
 > (m2381)一台设备上验证过,不承诺任何设备上的可用性与安全性。
 
-> [!NOTE]
-> 本仓是 [code002-2/armada-sheng](https://github.com/code002-2/armada-sheng)
-> (小米平板 6S Pro 版 Armada)的 **m2381 适配分叉**。内核与固件料件来自
-> **pmOS meizu20 内核线(nura)**,与 pmOS rootfs **通用同一套**——到该线取最新版,
-> 配合本仓出盘的 Armada rootfs 刷入即可。
+## r86 候选版
 
-## 关于本构建
+**尚未通过 Armada 实机验收。** 本轮保留 armada-sheng v1.2、Steam 游戏模式、FEX、InputPlumber 和单分区 ext4，迁移到 [Nura Final r206](https://github.com/RiverKawa271828/nura-meizu-m2381/releases/tag/r206) 的 Linux 7.4.0、固件 r5 和 device r124 的部分设备配置。
 
-与上游 armada-sheng 相比的刻意差异:
+| 分区 | 同一次 Actions 构建的文件 | 用途 |
+|---|---|---|
+| `boot_b` | `mu-r200-1ad82a74.img` | 原样复用发布版 Mu 和内置救援树 |
+| `recovery_a` | `esp-recovery-armada-r86.img.gz` 解压 | 外置设备树、内核、Armada initramfs 和本次根 UUID |
+| `userdata` | `meizu-meizu20-armada-r86.img.xz.??` 合并解压 | Armada、对应内核模块和设备适配层 |
 
-1. **boot 链 = 原厂 recovery_a 分区上的 ESP(EFI stub)。** 内核以 EFI stub 方式从
-   recovery_a 启动,cmdline 烤死 `root=/dev/sda22`;**boot_a/boot_b 全程不碰**,
-   回滚 = 重刷 userdata。上游的 ABL/boot.img 链与本仓的容器构建链
-   (Containerfile/packages/kernel-sheng 等)**停用仅存档**。
-2. **设备内核来自 pmOS meizu20 线(nura)**,`7.3.0-rc6`(r84,#85,zstd sqsh 直挂+rtc1 HCTOSYS+busy 钳零防御),async flip 已启用;
-   模块与 ESP 内核逐字节配对(构建门禁强制)。上游 ianchb/sheng-7.2.2 内核弃用。
-3. **设备覆盖层 = system_files/**:触屏(Goodix GENI 定向绑定)、音频编排
-   (WCD9385 三件套)、NCM gadget 调试通道、RTC(rtc1/PMIC,内核侧 HCTOSYS)、
-   fake-suspend、GPU idle-damp、polkit 放行——全部构建期内置,不留裸态。
-4. **FEX x86 腿保持上游 zstd squashfs 原件直挂**(r81+ 内核已带
-   `CONFIG_SQUASHFS_ZSTD/XZ`;旧内核时代的 gzip 重压已撤)。
+**不要直接刷 Nura 的 v152，也不要混用两次构建的 ESP 和 userdata。** 每次构建的 UUID 都不同。刷写 userdata 会清空原系统及用户数据。完整步骤见[刷写与验收](docs/flashing-meizu-m2381.md)。
 
-其余均与 Armada 相同:ARM64 Steam(FEX + Proton)、Game Mode、KDE Plasma 桌面、
-Waydroid,以及 Armada 设备服务(InputPlumber、powerbuttond、steamos-manager 等)。
+### 设备适配
 
-### m2381 已实测可用的功能
+- 扬声器走双 CS35L45 的 CSPL 保护路径。校准失败关闭输出。旧版有直驱风险，请勿沿用其路由或 UCM。候选版的实机校准、双麦切换和音质仍待验证。
+- 保留 NCM 调试、触控定向绑定、qbootctl、GPU 空闲限频和 fake-suspend。本轮未启用蜂窝网络、相机、真挂睡或三系统布局。
+- 仅用于受信任的测试网络。NCM 地址为 `172.16.42.1`，SSH 初始账号为 `root`，密码为 `123456`。首次连接后立即改密。
 
-| 组件 | 状态 |
-|---|---|
-| 启动(recovery_a ESP EFI stub → 容器根) | ✅ 可进入 Steam |
-| Game Mode + 手柄进游戏(InputPlumber → deck-uhid 虚拟 Deck 手柄) | ✅ |
-| guide 键 QAM / 菜单↔游戏往返 | ✅ |
-| 触摸屏(Goodix,GENI 定向绑定) | ✅ |
-| 音频(WCD9385 编排三件,PipeWire sink) | ✅ |
-| 电源键睡眠/唤醒(fake-suspend:面板熄→pmic_pwrkey→亮) | ✅ |
-| WiFi(ath12k)/ 蓝牙(BLE HOG,uhid 自载) | ✅ |
-| x86 游戏(FEX,zstd squashfs 直挂) | ✅ |
-| 调试通道(NCM gadget `172.16.42.1` + sshd + 自动登录) | ✅ 构建期内置 |
-| 真实 s2idle 睡眠 / hibernate | ❌ SoC 限制(fake-suspend 代替 / 无) |
+### 仅云端构建
 
-## 构建可刷镜像
+在 GitHub Actions 的 **Armada candidate** 工作流选择目标分支运行。候选开发分支上的管线或适配层变更也会触发构建。工作流只读仓库，留存 30 天的 Actions Artifact，不创建标签或 Release。公开仓库的候选产物也可能被其他已登录用户下载。
 
-宿主 Linux(root;loop/mount 需要内核权限):
-
-```bash
-just fetch-base     # 上游 armada-sheng 成品 rootfs(下载/校验/合并,已有则跳过)
-just fetch-kernel   # nura r81 内核 apk(sha256 门禁;见 kernel-m2381/BUILD.env)
-sudo bash build_files/build.sh   # 适配 → 收缩 → 点验 → work/*.img
-```
-
-- `system_files/` = m2381 设备覆盖层(git 真身);固件(193MB)不入 git,构建时从
-  nura 固件 apk 提取(与 pmOS 线通用)。
-- 版本钉子(内核/固件 apk 的 sha256、腿配对哈希)全部在 `kernel-m2381/BUILD.env`;
-  升级 nura 新版料件 = 改该文件 + 换配对 ESP。
-- 成品点验独立可跑:`just verify`。
-
-## 刷写
-
-**料件来源**:内核 apk、固件 apk、ESP 启动腿全部来自 nura 项目
-[RiverKawa271828/nura-meizu-m2381](https://github.com/RiverKawa271828/nura-meizu-m2381)
-(Release 下载;版本钉子与 sha256 门禁见 `kernel-m2381/BUILD.env`)。
-**刷写方式与 nura 教程完全相同——本镜像只替换 userdata 一个分区**,
-boot/ESP/recovery 永不触碰(ESP 启动腿按 nura 教程刷在 recovery_a):
-
-```bash
-fastboot flash userdata work/meizu-meizu20-armada-r84.img
-fastboot reboot
-```
-
-首启自动扩容到全盘;插 USB 线 `ssh root@172.16.42.1`(初始密码 123456,登录后请改)。
-回滚 = `fastboot flash userdata <任意旧 rootfs>`。完整流程(前提/首启预期/调试/
-睡眠/已知限制)见 [刷写指南](docs/flashing-meizu-m2381.md)。
-
-**⚠ 刷写后偶发异常(重要)**:大体积 userdata 刷写完成后,bootloader(fastboot)
-偶发命令环僵死——`set_active`/`reboot` 发出后无应答。此时**切勿长按电源强制
-重启**:强启会丢 UFS 写缓存,撕裂文件系统(实测必撕坏 Vulkan 驱动配置,首启
-gamescope 黑屏回落 KDE)。正确做法:重发一次 `fastboot reboot`,无效再试
-`fastboot continue`;强启是最后手段,用了它就在首启后检查一次文件系统
-(SSH 跑 `post_process/post-flash-health.sh`,关注 EXT4 error 与 Vulkan)。
-
-**首启已知现象**:Steam 可能弹「无法下载所需更新」——首启早期时钟尚未经 NTP
-拨正,弹窗后不会自动重试;**重启一次即正常**(时钟已同步、网络可达时必然能过)。
-时区默认 UTC,按需 `timedatectl set-timezone <你的时区>`。
-
-## 开发
-
-- [docs/README.md](docs/README.md) — 文档索引(移植正典/上游考据/内核协作/决策史)
-- [docs/flashing-meizu-m2381.md](docs/flashing-meizu-m2381.md) — 刷写与运维
-- [AGENTS.md](AGENTS.md) — 仓库结构图 + 会话级现态速记(开发者从这里接续)
-- `legacy/` — 冻结的 Debian 管线归档;上游构建链(Containerfile 等)停用存档
+本机可运行 `bash tests/check.sh` 做静态和模拟检查。输入哈希见 [BUILD.env](kernel-m2381/BUILD.env)，启动设计和待验项见 [r86 说明](docs/RELEASE-NOTES-r86.md)。[历史资料](docs/README.md) 中 r84/r85 的刷写方式仅供考据。
 
 ## 致谢
 
 - [Armada](https://github.com/armada-os/armada) 与
   [armada-sheng](https://github.com/code002-2/armada-sheng) —— 底盘与构建流形态
-- **pmOS meizu20 线(nura)** —— 内核、固件、boot 链(与本仓料件通用)
+- [Nura meizu-m2381](https://github.com/RiverKawa271828/nura-meizu-m2381) 提供 Mu、内核、设备树、固件和设备包。感谢 [shum-elli](https://github.com/shum-elli/meizu20-linux) 的 Armada 实机适配记录和 UCM 兼容性线索。
 - [postmarketOS](https://postmarketos.org/) pmaports —— meizu20 设备包原型
 - ROCKNIX / [Bazzite](https://bazzite.gg/) —— 上游设备适配与镜像工具源头
 

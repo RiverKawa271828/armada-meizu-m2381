@@ -4,7 +4,8 @@
 # History: the sound platform device ("sound", qcom,sm8550-sndcard) has
 # an of:modalias without device_type, so udev never cold-binds it; every
 # component must be attached by hand, in order:
-#   6e80000.pinctrl (LPI) -> 6d44000.codec (va_macro) -> sound (machine).
+#   6e80000.pinctrl (LPI) -> 6ae0000.codec (tx_macro, r92 音频轮) ->
+#   6d44000.codec (va_macro) -> sound (machine).
 # r47 added `echo 1 > drivers_autoprobe` before the kicks (device_attach
 # honours the flag) and that fix was proven LIVE - but it failed at every
 # real boot (r64 camera boot, flyme-return boot, 10-06 23:48 boot): the
@@ -38,6 +39,12 @@ while [ "$i" -lt 180 ]; do
 		done
 	fi
 	echo 6d44000.codec > /sys/bus/platform/drivers_probe 2>/dev/null
+	if [ ! -d /sys/bus/platform/drivers/tx_macro ]; then
+		modprobe snd_soc_lpass_tx_macro 2>/dev/null
+	fi
+	# 【r93：tx 宏必须在 va 之后探——其 fsgen clk = <&lpass_vamacro>（dtsi
+	# 显式依赖），先探必 defer ⇒ 卡绑定时缺组件（11-30 boot 实证）】
+	echo 6ae0000.codec > /sys/bus/platform/drivers_probe 2>/dev/null
 	echo sound > /sys/bus/platform/drivers_probe 2>/dev/null
 	if [ -d /proc/asound/MEIZU20 ]; then
 		echo "meizu-sndcard-bind: card MEIZU20 attached (round $i)"
@@ -47,4 +54,4 @@ while [ "$i" -lt 180 ]; do
 	i=$((i + 1))
 done
 echo "meizu-sndcard-bind: card MEIZU20 never attached (180 rounds; ADSP up? amps bound?)"
-exit 0
+exit 1

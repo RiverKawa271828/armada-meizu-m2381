@@ -13,7 +13,7 @@ Description=Meizu 20 sndcard: attach pinctrl/va/machine until card0 exists
 # arbiter can flip the flag under us; the loop itself handles the ADSP
 # latency (budget ~6.5min; exits 0 even on give-up - meizu-audio-route
 # remains the failure canary).
-After=multi-user.target meizu-pas.service meizu-touch.service \
+After=meizu-noswr.service meizu-pas.service meizu-touch.service \
 	meizu-amps.service meizu-retimer.service meizu-bind-nfc-haptics.service
 
 [Service]

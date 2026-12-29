@@ -4,7 +4,7 @@ Description=Meizu 20 bind boot-orphan GENI SEs (a80000 NFC + 994000 haptics)
 # autoprobe race family); both proven safe by live traffic. NFC (nxp-nci@28)
 # and the haptics bus die without this on every boot. 880000 stays lethal,
 # never added. Last in the pas -> touch -> amps -> retimer chain.
-After=multi-user.target meizu-pas.service meizu-touch.service meizu-amps.service meizu-retimer.service
+After=meizu-pas.service meizu-touch.service meizu-amps.service meizu-retimer.service
 
 [Service]
 Type=oneshot

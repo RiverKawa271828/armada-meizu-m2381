@@ -1,9 +1,11 @@
 [Unit]
-Description=Meizu 20: kick wireplumber after late ADSP card (boot+75s)
+Description=Refresh Armada sound devices after CSPL verification
 After=meizu-audio-route.service
-Wants=meizu-audio-route.service
+Requires=meizu-audio-route.service
+
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c "sleep 5; runuser -u armada -- env XDG_RUNTIME_DIR=/run/user/1000 systemctl --user try-restart pipewire wireplumber"
+ExecStart=/bin/sh -c 'uid=$(id -u armada); test ! -S /run/user/$$uid/bus || runuser -u armada -- env XDG_RUNTIME_DIR=/run/user/$$uid systemctl --user try-restart wireplumber.service'
+
 [Install]
 WantedBy=multi-user.target

@@ -1,19 +1,20 @@
 #!/bin/bash
 # 点验：挂载成品镜像跑全项检查（任一败项退出非零）。参数 = 成品镜像路径。
-set -uo pipefail
+set -euo pipefail
 IMG="${1:?usage: verify-m2381-image.sh <img>}"
 # 模块树版本吃 BUILD.env 钉子（r91 起内核 release=7.3.0，模块目录随钉子走）
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=/dev/null
 [ -f "${REPO}/kernel-m2381/BUILD.env" ] && source "${REPO}/kernel-m2381/BUILD.env"
-KREL="${KERNEL_RELEASE:-7.3.0}"
+KREL="$KERNEL_RELEASE"
 MNT=$(mktemp -d /mnt/armada-verify.XXXX)
 LOOP=""
-cleanup() { sudo umount "${MNT}" 2>/dev/null || true; [ -n "${LOOP}" ] && sudo losetup -d "${LOOP}" 2>/dev/null || true; rm -rf "${MNT}"; }
+cleanup() { sudo umount "${MNT}" 2>/dev/null || true; [ -n "${LOOP}" ] && sudo losetup -d "${LOOP}" 2>/dev/null || true; rmdir "${MNT}"; }
 trap cleanup EXIT
 
 LOOP=$(sudo losetup -fP --show "${IMG}")
-sudo mount "${LOOP}" "${MNT}"
+sudo mount -o ro,noload "${LOOP}" "${MNT}"
+sudo bash "$REPO/post_process/verify-pair.sh" "$IMG" "$MNT"
 FAIL=0
 chk() { if sudo bash -c "$2"; then echo "  ✓ $1"; else echo "  ✗ $1"; FAIL=1; fi; }
 
@@ -34,14 +35,14 @@ chk "SUSPEND_MODE=fake"     "grep -q 'ARMADA_SUSPEND_MODE=fake' ${MNT}/usr/lib/a
 chk "固件 ath12k"           "test -d ${MNT}/usr/lib/firmware/ath12k"
 chk "固件 meizu ADSP（apk 落位）" "test -f ${MNT}/usr/lib/firmware/qcom/sm8550/meizu/adsp.b00"
 chk "固件 a740_zap 裸名（apk 件）" "test -f ${MNT}/usr/lib/firmware/qcom/sm8550/a740_zap.mbn"
-chk "固件 MEIZU20-tplg（layer 叠加，音频拓扑）" "test -f ${MNT}/usr/lib/firmware/qcom/sm8550/MEIZU20-tplg.bin"
+chk "固件 MEIZU20-tplg（device r124，音频拓扑）" "test -f ${MNT}/usr/lib/firmware/qcom/sm8550/MEIZU20-tplg.bin"
 chk "持久 journal 目录（v4 取证教训）" "test -d ${MNT}/var/log/journal"
 chk "/lib 保持 usr-merge 软链" "[ -L ${MNT}/lib ]"
 chk "UCM2 MEIZU20"          "test -f ${MNT}/usr/share/alsa/ucm2/Qualcomm/sm8550/MEIZU20.conf"
 chk "inputplumber 在位"     "test -f ${MNT}/usr/lib/systemd/system/inputplumber.service"
 chk "gamescope-session"     "test -f ${MNT}/usr/share/wayland-sessions/gamescope-session-steam.desktop || test -f ${MNT}/usr/share/wayland-sessions/gamescope-wayland.desktop"
 chk "SDDM autologin armada" "grep -q 'User=armada' ${MNT}/etc/sddm.conf.d/armada.conf"
-chk "bootimg 重写件已摘"    "! test -e ${MNT}/etc/systemd/system/multi-user.target.wants/armada-bootimg-sync.service"
+chk "bootimg 重写件已摘"    "! test -L ${MNT}/etc/systemd/system/multi-user.target.wants/armada-bootimg-sync.service"
 chk "zz-autologin 已删"     "! test -e ${MNT}/etc/sddm.conf.d/zz-steamos-autologin.conf"
 chk "growpart 真 mask"      "[ \"\$(readlink ${MNT}/etc/systemd/system/bootc-generic-growpart.service)\" = \"/dev/null\" ]"
 chk "SELinux permissive"    "grep -q '^SELINUX=permissive' ${MNT}/etc/selinux/config 2>/dev/null"
