@@ -1,6 +1,10 @@
 # Armada r86 · Nura Final 适配候选
 
-本轮以 [Nura Final r206](https://github.com/RiverKawa271828/nura-meizu-m2381/releases/tag/r206) 的公开 CI 资产为准。开发机上的实验 Mu、v151 和旧 r85 的 v71 均不参与构建。**尚待云构建及实机验收。**
+本轮以 [Nura Final r206](https://github.com/RiverKawa271828/nura-meizu-m2381/releases/tag/r206) 的公开 CI 资产为准。开发机上的实验 Mu、v151 和旧 r85 的 v71 均不参与构建。**云端构建通过，尚待实机验收。**
+
+[Actions #15](https://github.com/RiverKawa271828/armada-meizu-m2381/actions/runs/52555669806) 使用提交 `857bd4a`，11 个步骤全部成功。登录 GitHub 后可[下载候选包](https://github.com/RiverKawa271828/armada-meizu-m2381/actions/runs/52555669806/artifacts/18161242468)（4.93 GB，保留 30 天）。过期后重新构建会分配新的 UUID，需重新取得整套文件。
+
+GitHub 报告的 ZIP SHA-256 为 `01f15e1ea5a50d0621347514c955c9cb66357d35ba25f6071df49ce8730e36b9`。解包后用 SHA256SUMS 检查传输件，用 RAW-SHA256SUMS 检查三份裸镜像。
 
 ## 构建与配对
 
