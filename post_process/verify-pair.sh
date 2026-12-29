@@ -1,6 +1,7 @@
 #!/bin/bash
 # Check the final disk, not just the files used to build it.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "::error file=${BASH_SOURCE[0]},line=$LINENO::exit $? at $LINENO" >&2' ERR
 cd "$(dirname "$0")/.."
 source kernel-m2381/BUILD.env
 img=${1:?userdata}

@@ -1,6 +1,7 @@
 #!/bin/bash
 # 收尾：e2fsck + 收缩到实际用量 + 4096 对齐。参数 = 镜像路径（.tmp）。
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "::error file=${BASH_SOURCE[0]},line=$LINENO::exit $? at $LINENO" >&2' ERR
 IMG="${1:?usage: finalize-m2381-image.sh <img>}"
 sudo e2fsck -f -p "${IMG}" || [ "$?" -eq 1 ]
 sudo resize2fs -M "${IMG}" | tail -1

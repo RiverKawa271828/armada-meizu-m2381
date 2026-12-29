@@ -1,5 +1,6 @@
 #!/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "::error file=${BASH_SOURCE[0]},line=$LINENO::exit $? at $LINENO" >&2' ERR
 [[ ${GITHUB_ACTIONS:-} == true ]] || exit 1
 cd "$(dirname "$0")/.."
 source kernel-m2381/BUILD.env

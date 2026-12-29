@@ -16,7 +16,7 @@ LOOP=$(sudo losetup -fP --show "${IMG}")
 sudo mount -o ro,noload "${LOOP}" "${MNT}"
 sudo bash "$REPO/post_process/verify-pair.sh" "$IMG" "$MNT"
 FAIL=0
-chk() { if sudo bash -c "$2"; then echo "  ✓ $1"; else echo "  ✗ $1"; FAIL=1; fi; }
+chk() { if sudo bash -c "$2"; then echo "  ✓ $1"; else echo "::error::verify $1"; FAIL=1; fi; }
 
 chk "设备档案在位"          "test -f ${MNT}/usr/lib/armada/devices/meizu-meizu20.conf"
 chk "device-env 匹配行"     "grep -q 'meizu-meizu20' ${MNT}/usr/libexec/armada/device-env"

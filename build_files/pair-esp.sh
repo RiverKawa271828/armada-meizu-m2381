@@ -1,7 +1,8 @@
 #!/bin/bash
 # Run in CI against the mounted Armada root. Reuse Mu's tested FAT layout
 # and rescue entry. Only the primary entry and its initramfs change.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "::error file=${BASH_SOURCE[0]},line=$LINENO::exit $? at $LINENO" >&2' ERR
 cd "$(dirname "$0")/.."
 source kernel-m2381/BUILD.env
 root=${1:?mounted root}
@@ -26,14 +27,21 @@ mkdir "$temp/ram"
     zstd -dq ../upstream -o ../archive
     cpio -id --quiet --no-absolute-filenames < ../archive \
         usr/bin/busybox usr/bin/blkid usr/bin/switch_root \
-        usr/lib/ld-musl-aarch64.so.1 usr/lib/libc.musl-aarch64.so.1 'usr/lib/libblkid.so*'
+        usr/lib/ld-musl-aarch64.so.1 usr/lib/libc.musl-aarch64.so.1 'usr/lib/libblkid.so*' 'usr/lib/libeconf.so*'
     ln -s usr/bin bin
     ln -s usr/lib lib
-    mkdir dev sys proc sysroot
+    mkdir dev sys proc sysroot run
     mknod -m 600 dev/console c 5 1
     install -m755 "$OLDPWD/build_files/init" init
     for f in bin/busybox bin/blkid bin/switch_root lib/ld-musl-aarch64.so.1 lib/libc.musl-aarch64.so.1 lib/libblkid.so.1; do
         test -s "$f"
+    done
+    # Check the entire dependency chain, not only the three executables.
+    for elf in usr/bin/* usr/lib/*; do
+        readelf -d "$elf" > ../dynamic
+        while read -r needed; do
+            test -s "lib/$needed" || { echo "::error::$elf requires $needed"; exit 1; }
+        done < <(sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p' ../dynamic)
     done
     # Smoke-test the actual ARM64 loader, applets, UUID reader and switch_root.
     qemu-aarch64-static -L . bin/busybox sh -n init

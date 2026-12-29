@@ -1,6 +1,7 @@
 #!/bin/bash
 # CI entry for the Armada userdata, paired ESP and unchanged Nura Final Mu.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "::error file=${BASH_SOURCE[0]},line=$LINENO::exit $? at $LINENO" >&2' ERR
 [[ ${GITHUB_ACTIONS:-} == true ]] || { echo "Cloud build only" >&2; exit 1; }
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -63,7 +64,7 @@ echo "$uuid" > "$MNT/etc/armada-root-uuid"
 log "2) Nura Final $KERNEL_RELEASE"
 mkdir -p "$MNT/usr/lib/modules"
 find "$MNT/usr/lib/modules" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-tar --no-same-owner -xzf "$APK" -C "$MNT" boot usr/lib/modules
+tar --warning=no-unknown-keyword --no-same-owner -xzf "$APK" -C "$MNT" boot usr/lib/modules
 depmod -b "$MNT" "$KERNEL_RELEASE"
 "$REPO/build_files/pair-esp.sh" "$MNT" "$uuid"
 
